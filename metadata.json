@@ -1,0 +1,6 @@
+{
+  "name": "Team Management System",
+  "description": "A complete Team Management System (TMS) and communication platform featuring Chat, Voice/Video Call simulator, Voice Notes, File Sharing, Groups, and Task Management.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
