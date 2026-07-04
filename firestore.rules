@@ -1,0 +1,116 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Primitive Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // 2. Validation Blueprints
+    function isValidUser(data) {
+      return data.id is string && data.id.size() <= 128
+          && data.name is string && data.name.size() <= 100
+          && data.email is string && data.email.size() <= 100
+          && data.avatar is string && data.avatar.size() <= 500
+          && data.role is string && data.role.size() <= 100
+          && data.onlineStatus is string;
+    }
+
+    function isValidChat(data) {
+      return data.id is string && data.id.size() <= 128
+          && data.name is string && data.name.size() <= 100
+          && data.type is string
+          && data.members is list;
+    }
+
+    function isValidMessage(data) {
+      return data.id is string && data.id.size() <= 128
+          && data.chatId is string && data.chatId.size() <= 128
+          && data.senderId is string && data.senderId.size() <= 128
+          && data.text is string && data.text.size() <= 5000
+          && data.type is string
+          && data.timestamp is string;
+    }
+
+    function isValidTask(data) {
+      return data.id is string && data.id.size() <= 128
+          && data.title is string && data.title.size() <= 200
+          && data.description is string && data.description.size() <= 2000
+          && data.status is string
+          && data.priority is string
+          && data.assignees is list
+          && data.subtasks is list;
+    }
+
+    function isValidTeam(data) {
+      return data.id is string && data.id.size() <= 128
+          && data.name is string && data.name.size() <= 100
+          && data.code is string && data.code.size() <= 50
+          && data.type is string
+          && data.ownerId is string && data.ownerId.size() <= 128
+          && data.approvalRequests is list;
+    }
+
+    function isValidCall(data) {
+      return data.id is string && data.id.size() <= 128
+          && data.type is string
+          && data.direction is string
+          && data.peerId is string && data.peerId.size() <= 128
+          && data.timestamp is string;
+    }
+
+    // Match blocks for collections
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && isValidId(userId) && isValidUser(incoming());
+      allow delete: if isSignedIn() && isValidId(userId);
+    }
+
+    match /chats/{chatId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && isValidId(chatId) && isValidChat(incoming());
+      allow delete: if isSignedIn() && isValidId(chatId);
+    }
+
+    match /messages/{messageId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && isValidId(messageId) && isValidMessage(incoming());
+      allow delete: if isSignedIn() && isValidId(messageId);
+    }
+
+    match /tasks/{taskId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && isValidId(taskId) && isValidTask(incoming());
+      allow delete: if isSignedIn() && isValidId(taskId);
+    }
+
+    match /teams/{teamId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && isValidId(teamId) && isValidTeam(incoming());
+      allow delete: if isSignedIn() && isValidId(teamId);
+    }
+
+    match /calls/{callId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && isValidId(callId) && isValidCall(incoming());
+      allow delete: if isSignedIn() && isValidId(callId);
+    }
+  }
+}

@@ -8,7 +8,7 @@ import { Chat, Message, User, ChatType } from '../types';
 import {
   Search, Phone, Video, MoreVertical, Send, Paperclip, Smile, Mic,
   ChevronDown, Pin, Trash2, Edit2, Share2, Star, Calendar, Clock, CornerUpLeft,
-  Check, CheckCheck, MapPin, FileText, Image as ImageIcon, Volume2, X, AlertCircle
+  Check, CheckCheck, MapPin, FileText, Image as ImageIcon, Volume2, X, AlertCircle, MessageSquare
 } from 'lucide-react';
 import VoiceRecorder from './VoiceRecorder';
 import { motion, AnimatePresence } from 'motion/react';
@@ -54,6 +54,13 @@ export default function ChatModule({
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   const activeChat = chats.find((c) => c.id === selectedChatId) || chats[0];
+
+  // Auto select first chat if selectedChatId is empty and chats populated
+  useEffect(() => {
+    if (!selectedChatId && chats.length > 0) {
+      setSelectedChatId(chats[0].id);
+    }
+  }, [chats, selectedChatId]);
 
   // Auto scroll to bottom
   useEffect(() => {
@@ -364,8 +371,17 @@ export default function ChatModule({
       </div>
 
       {/* 2. CENTER COLUMN: Chat Dialogue Room */}
-      <div className="flex-1 flex flex-col h-full bg-[#0F0F12] overflow-hidden">
-        {/* Active Chat Header */}
+      {!activeChat ? (
+        <div className="flex-1 flex flex-col items-center justify-center bg-[#0F0F12] p-6 text-center">
+          <MessageSquare className="w-16 h-16 text-slate-700 mb-4 animate-pulse" />
+          <h3 className="font-display font-bold text-lg text-gray-200">Tidak Ada Percakapan Aktif</h3>
+          <p className="text-xs text-gray-400 mt-2 max-w-sm">
+            Silakan pilih percakapan dari kolom sebelah kiri, atau tunggu hingga data Firebase disinkronkan sepenuhnya.
+          </p>
+        </div>
+      ) : (
+        <div className="flex-1 flex flex-col h-full bg-[#0F0F12] overflow-hidden">
+          {/* Active Chat Header */}
         <div className="bg-[#121216]/50 backdrop-blur border-b border-white/5 px-6 py-3.5 flex justify-between items-center flex-shrink-0 shadow-sm">
           <div className="flex items-center gap-3">
             <img
@@ -885,6 +901,7 @@ export default function ChatModule({
           )}
         </div>
       </div>
+      )}
 
       {/* 3. FORWARD MESSAGE MODAL DIALOG */}
       <AnimatePresence>

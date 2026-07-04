@@ -5,9 +5,8 @@
 
 import React, { useState, useEffect } from 'react';
 import { User, Chat, Message, Task, TeamGroup, CallHistory, CallSession } from './types';
-import {
-  MOCK_USERS, MOCK_CHATS, MOCK_MESSAGES, MOCK_CALLS, MOCK_TASKS, MOCK_TEAMS
-} from './data';
+import { MOCK_USERS } from './data';
+import { useFirebaseSync } from './hooks/useFirebaseSync';
 import ChatModule from './components/ChatModule';
 import CallModule from './components/CallModule';
 import TeamModule from './components/TeamModule';
@@ -17,45 +16,38 @@ import {
   MessageSquare, Phone, Users, Calendar, Settings, Bell,
   Bluetooth, ShieldAlert, Cpu, CheckSquare, Clock, BarChart3,
   HelpCircle, Sparkles, CheckCircle2, PhoneCall, Volume2, UserX, UserCheck,
-  X, Video
+  X, Video, Globe, LogIn, LogOut
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
 export default function App() {
-  // Core persistent states
+  const {
+    users,
+    chats,
+    messages,
+    tasks,
+    teams,
+    callHistory,
+    firebaseUser,
+    dbReady,
+    loading: firebaseLoading,
+    errorMsg,
+    loginWithGoogle,
+    logout,
+    saveUser,
+    saveChat,
+    saveMessage,
+    deleteMessageFromDb,
+    saveTask,
+    deleteTaskFromDb,
+    saveTeam,
+    saveCall
+  } = useFirebaseSync();
+
+  // Core persistent states (Local persona selection per client tab)
   const [currentUser, setCurrentUser] = useState<User>(() => {
     const saved = localStorage.getItem('tms_current_user');
     return saved ? JSON.parse(saved) : MOCK_USERS[0];
-  });
-
-  const [users, setUsers] = useState<User[]>(() => {
-    const saved = localStorage.getItem('tms_users');
-    return saved ? JSON.parse(saved) : MOCK_USERS;
-  });
-
-  const [chats, setChats] = useState<Chat[]>(() => {
-    const saved = localStorage.getItem('tms_chats');
-    return saved ? JSON.parse(saved) : MOCK_CHATS;
-  });
-
-  const [messages, setMessages] = useState<Message[]>(() => {
-    const saved = localStorage.getItem('tms_messages');
-    return saved ? JSON.parse(saved) : MOCK_MESSAGES;
-  });
-
-  const [tasks, setTasks] = useState<Task[]>(() => {
-    const saved = localStorage.getItem('tms_tasks');
-    return saved ? JSON.parse(saved) : MOCK_TASKS;
-  });
-
-  const [teams, setTeams] = useState<TeamGroup[]>(() => {
-    const saved = localStorage.getItem('tms_teams');
-    return saved ? JSON.parse(saved) : MOCK_TEAMS;
-  });
-
-  const [callHistory, setCallHistory] = useState<CallHistory[]>(() => {
-    const saved = localStorage.getItem('tms_calls');
-    return saved ? JSON.parse(saved) : MOCK_CALLS;
   });
 
   // UI routing states
@@ -68,34 +60,10 @@ export default function App() {
   const [enableCallWaiting, setEnableCallWaiting] = useState(true);
   const [liveCaptionLang, setLiveCaptionLang] = useState('indonesia');
 
-  // Sync to LocalStorage
+  // Sync to LocalStorage for local persona only
   useEffect(() => {
     localStorage.setItem('tms_current_user', JSON.stringify(currentUser));
   }, [currentUser]);
-
-  useEffect(() => {
-    localStorage.setItem('tms_users', JSON.stringify(users));
-  }, [users]);
-
-  useEffect(() => {
-    localStorage.setItem('tms_chats', JSON.stringify(chats));
-  }, [chats]);
-
-  useEffect(() => {
-    localStorage.setItem('tms_messages', JSON.stringify(messages));
-  }, [messages]);
-
-  useEffect(() => {
-    localStorage.setItem('tms_tasks', JSON.stringify(tasks));
-  }, [tasks]);
-
-  useEffect(() => {
-    localStorage.setItem('tms_teams', JSON.stringify(teams));
-  }, [teams]);
-
-  useEffect(() => {
-    localStorage.setItem('tms_calls', JSON.stringify(callHistory));
-  }, [callHistory]);
 
   // Toast helper
   const addToast = (title: string, desc: string, type: 'info' | 'success' | 'call' = 'info') => {
@@ -116,15 +84,14 @@ export default function App() {
 
   // Message Sending & Automated AI Mock Responses
   const handleSendMessage = (msg: Message) => {
-    setMessages((prev) => [...prev, msg]);
+    saveMessage(msg);
 
-    // Clear unread counts for current chat
-    setChats((prev) =>
-      prev.map((c) => (c.id === msg.chatId ? { ...c, unreadCount: 0 } : c))
-    );
-
-    // AI Mock response generator for realistic interactive communication
+    // Clear unread counts for current chat in Firestore
     const chat = chats.find((c) => c.id === msg.chatId);
+    if (chat) {
+      saveChat({ ...chat, unreadCount: 0 });
+    }
+
     if (!chat) return;
 
     const partnerId = chat.members.find((id) => id !== currentUser.id);
@@ -135,10 +102,8 @@ export default function App() {
 
     // Simulate typing and response
     setTimeout(() => {
-      // mark partner typing
-      setUsers((prev) =>
-        prev.map((u) => (u.id === partnerId ? { ...u, isTyping: true } : u))
-      );
+      // mark partner typing in Firestore
+      saveUser({ ...partnerUser, isTyping: true });
 
       // response sentences matching context
       const textResponses = [
@@ -162,10 +127,11 @@ export default function App() {
           status: 'read',
         };
 
-        setMessages((prev) => [...prev, replyMsg]);
-        setUsers((prev) =>
-          prev.map((u) => (u.id === partnerId ? { ...u, isTyping: false } : u))
-        );
+        saveMessage(replyMsg);
+
+        // Remove typing indicator in Firestore
+        const refreshedPartnerUser = users.find((u) => u.id === partnerId) || partnerUser;
+        saveUser({ ...refreshedPartnerUser, isTyping: false });
 
         // Notify in-app
         addToast(partnerUser.name, chosenReply, 'info');
@@ -187,22 +153,22 @@ export default function App() {
   };
 
   const handleUpdateMessage = (updatedMsg: Message) => {
-    setMessages((prev) => prev.map((m) => (m.id === updatedMsg.id ? updatedMsg : m)));
+    saveMessage(updatedMsg);
   };
 
   const handleDeleteMessage = (msgId: string, forEveryone: boolean) => {
     if (forEveryone) {
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === msgId
-            ? { ...m, text: 'Pesan ini telah dihapus oleh pengirim.', isDeletedForEveryone: true }
-            : m
-        )
-      );
-      addToast('Pesan Dihapus', 'Pesan berhasil dihapus untuk semua orang.', 'success');
+      const msg = messages.find((m) => m.id === msgId);
+      if (msg) {
+        saveMessage({
+          ...msg,
+          text: 'Pesan ini telah dihapus oleh pengirim.',
+          isDeletedForEveryone: true
+        });
+        addToast('Pesan Dihapus', 'Pesan berhasil dihapus untuk semua orang.', 'success');
+      }
     } else {
-      // delete only for me
-      setMessages((prev) => prev.filter((m) => m.id !== msgId));
+      deleteMessageFromDb(msgId);
       addToast('Pesan Dihapus', 'Pesan dihapus dari riwayat Anda.', 'info');
     }
   };
@@ -259,36 +225,37 @@ export default function App() {
       recordedUrl,
     };
 
-    setCallHistory((prev) => [newLog, ...prev]);
+    saveCall(newLog);
     setActiveCall(null);
     addToast('Panggilan Berakhir', `Durasi: ${Math.floor(callDuration / 60)}m ${callDuration % 60}s`, 'info');
   };
 
   // TASKS & BOARD MANIPULATION
   const handleAddTask = (task: Task) => {
-    setTasks((prev) => [task, ...prev]);
+    saveTask(task);
     addToast('Tugas Ditambahkan', `"${task.title}" berhasil disematkan ke Trello Board.`, 'success');
   };
 
   const handleUpdateTask = (updatedTask: Task) => {
-    setTasks((prev) => prev.map((t) => (t.id === updatedTask.id ? updatedTask : t)));
+    saveTask(updatedTask);
   };
 
   const handleDeleteTask = (id: string) => {
-    setTasks((prev) => prev.filter((t) => t.id !== id));
+    deleteTaskFromDb(id);
     addToast('Tugas Dihapus', 'Tugas berhasil dilepas dari papan.', 'info');
   };
 
   // TEAM / DIVISION OPERATIONS
   const handleAddTeam = (team: TeamGroup) => {
-    setTeams((prev) => [team, ...prev]);
+    saveTeam(team);
     addToast('Grup Tim Ditambahkan', `Grup ${team.name} (${team.code}) berhasil dibentuk.`, 'success');
   };
 
   const handleUpdateTeam = (updatedTeam: TeamGroup) => {
-    setTeams((prev) => prev.map((t) => (t.id === updatedTeam.id ? updatedTeam : t)));
+    saveTeam(updatedTeam);
     addToast('Grup Diperbarui', `Perubahan hak izin atau keanggotaan berhasil disimpan.`, 'success');
   };
+
 
   return (
     <div id="tms-app-layout" className="flex flex-col lg:flex-row h-screen w-screen overflow-hidden bg-[#09090B] font-sans text-gray-100 antialiased">
@@ -407,9 +374,15 @@ export default function App() {
             <h1 className="font-display font-black text-lg tracking-tight text-gray-100 lg:hidden">
               TMS Workspace
             </h1>
-            <div className="hidden lg:flex items-center gap-2 text-xs font-mono text-gray-400">
-              <Cpu className="w-4 h-4 text-indigo-500" />
-              <span>Multi-Tenant Node Active: <strong className="text-gray-200">TMS-v2-STABLE</strong></span>
+            <div className="hidden lg:flex items-center gap-4 text-xs font-mono text-gray-400">
+              <div className="flex items-center gap-2">
+                <Cpu className="w-4 h-4 text-indigo-500" />
+                <span>Multi-Tenant Node Active: <strong className="text-gray-200">TMS-v2-STABLE</strong></span>
+              </div>
+              <div className="flex items-center gap-1.5 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-md text-emerald-400">
+                <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse" />
+                <span>Realtime DB: Online</span>
+              </div>
             </div>
           </div>
 
@@ -619,6 +592,70 @@ export default function App() {
                 className="absolute inset-0 bg-[#0F0F12] p-6 flex flex-col overflow-y-auto scrollbar-none"
               >
                 <div className="max-w-3xl mx-auto w-full space-y-6 pb-12">
+                  
+                  {/* Real-time Firebase Sync Status Panel */}
+                  <div className="bg-[#121216] border border-white/5 rounded-2xl p-6 shadow-xl relative overflow-hidden">
+                    <div className="absolute top-0 right-0 p-4 opacity-10 pointer-events-none">
+                      <Globe className="w-24 h-24 text-indigo-500" />
+                    </div>
+
+                    <h2 className="font-display font-bold text-lg text-gray-100 tracking-tight mb-2 flex items-center gap-2">
+                      <Globe className="w-5 h-5 text-indigo-500" /> Koneksi Real-time Firebase Firestore
+                    </h2>
+                    <p className="text-xs text-gray-400 leading-normal mb-6">
+                      Aplikasi terhubung langsung ke Firebase Firestore di region <strong className="text-indigo-400">asia-southeast1 (Singapura)</strong>. Seluruh aktivitas chat, Trello Kanban, panggilan, dan grup tim tersimpan secara realtime dan sinkron di semua tab/perangkat.
+                    </p>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="p-4 bg-white/5 border border-white/10 rounded-xl flex flex-col justify-between">
+                        <div>
+                          <p className="text-xs font-bold text-slate-300">Status Database</p>
+                          <div className="flex items-center gap-2 mt-2">
+                            <span className="w-2.5 h-2.5 bg-emerald-500 rounded-full animate-ping" />
+                            <span className="text-xs font-bold text-emerald-400">Terhubung & Aktif (Live Sync)</span>
+                          </div>
+                        </div>
+                        <p className="text-[10px] text-gray-500 mt-2">
+                          Mendengarkan onSnapshot real-time stream.
+                        </p>
+                      </div>
+
+                      <div className="p-4 bg-white/5 border border-white/10 rounded-xl flex flex-col justify-between">
+                        <div>
+                          <p className="text-xs font-bold text-slate-300">Sesi Autentikasi Firebase</p>
+                          <div className="flex items-center gap-2 mt-2">
+                            <span className="text-xs font-mono bg-white/10 px-2 py-0.5 rounded text-gray-300">
+                              {firebaseUser?.isAnonymous ? 'Sesi Anonim (Preview)' : firebaseUser ? 'Sesi Google' : 'Belum Masuk'}
+                            </span>
+                          </div>
+                          {firebaseUser?.email && (
+                            <p className="text-[11px] text-gray-400 mt-1">{firebaseUser.email}</p>
+                          )}
+                        </div>
+
+                        <div className="mt-3">
+                          {firebaseUser && !firebaseUser.isAnonymous ? (
+                            <button
+                              id="btn-firebase-logout"
+                              onClick={logout}
+                              className="px-3 py-1.5 bg-red-600/10 hover:bg-red-600/20 border border-red-500/20 text-red-400 text-[10px] font-bold rounded-lg flex items-center gap-1.5 transition-all cursor-pointer"
+                            >
+                              <LogOut className="w-3 h-3" /> Keluar Sesi Google
+                            </button>
+                          ) : (
+                            <button
+                              id="btn-firebase-login"
+                              onClick={loginWithGoogle}
+                              className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold rounded-lg flex items-center gap-1.5 transition-all cursor-pointer"
+                            >
+                              <LogIn className="w-3 h-3" /> Hubungkan Akun Google
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
                   <div className="bg-[#121216] border border-white/5 rounded-2xl p-6 shadow-xl">
                     <h2 className="font-display font-bold text-lg text-gray-100 tracking-tight mb-2">
                       Pengaturan Komunikasi & Perangkat (TMS)

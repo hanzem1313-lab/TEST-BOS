@@ -1,0 +1,141 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile inside the organization",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "avatar": { "type": "string" },
+        "role": { "type": "string" },
+        "department": { "type": "string" },
+        "onlineStatus": { "type": "string", "enum": ["online", "offline", "away"] },
+        "lastSeen": { "type": "string" },
+        "isTyping": { "type": "boolean" }
+      },
+      "required": ["id", "name", "email", "avatar", "role", "onlineStatus"]
+    },
+    "Chat": {
+      "title": "Chat",
+      "description": "A private or group conversation channel",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "type": { "type": "string", "enum": ["private", "group", "department", "project", "broadcast", "announcement"] },
+        "avatar": { "type": "string" },
+        "description": { "type": "string" },
+        "members": { "type": "array" },
+        "pinnedMessages": { "type": "array" },
+        "isPinned": { "type": "boolean" },
+        "unreadCount": { "type": "number" },
+        "departmentCode": { "type": "string" },
+        "projectCode": { "type": "string" }
+      },
+      "required": ["id", "name", "type", "members", "unreadCount"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "An individual message within a chat channel",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "chatId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "text": { "type": "string" },
+        "type": { "type": "string", "enum": ["text", "image", "video", "audio", "document", "location"] },
+        "fileUrl": { "type": "string" },
+        "fileName": { "type": "string" },
+        "fileSize": { "type": "string" },
+        "voiceDuration": { "type": "number" },
+        "timestamp": { "type": "string" },
+        "status": { "type": "string", "enum": ["sent", "delivered", "read"] },
+        "starredBy": { "type": "array" },
+        "reactions": { "type": "object" },
+        "parentMessageId": { "type": "string" },
+        "isForwarded": { "type": "boolean" },
+        "scheduledTime": { "type": "string" },
+        "isDeletedForEveryone": { "type": "boolean" }
+      },
+      "required": ["id", "chatId", "senderId", "text", "type", "timestamp", "status"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "A Kanban task item",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["todo", "in_progress", "review", "done"] },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+        "dueDate": { "type": "string" },
+        "assignees": { "type": "array" },
+        "subtasks": { "type": "array" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "title", "description", "status", "priority", "assignees", "subtasks", "createdAt"]
+    },
+    "TeamGroup": {
+      "title": "TeamGroup",
+      "description": "A team group or division",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "code": { "type": "string" },
+        "type": { "type": "string", "enum": ["division", "project", "branch", "company"] },
+        "description": { "type": "string" },
+        "membersCount": { "type": "number" },
+        "ownerId": { "type": "string" },
+        "isApprovalRequired": { "type": "boolean" },
+        "inviteLink": { "type": "string" },
+        "approvalRequests": { "type": "array" }
+      },
+      "required": ["id", "name", "code", "type", "description", "membersCount", "ownerId", "isApprovalRequired", "inviteLink", "approvalRequests"]
+    },
+    "CallHistory": {
+      "title": "CallHistory",
+      "description": "A historic record of voice or video call",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "type": { "type": "string", "enum": ["voice", "video"] },
+        "direction": { "type": "string", "enum": ["incoming", "outgoing", "missed"] },
+        "peerId": { "type": "string" },
+        "timestamp": { "type": "string" },
+        "duration": { "type": "number" },
+        "recordedUrl": { "type": "string" }
+      },
+      "required": ["id", "type", "direction", "peerId", "timestamp", "duration"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Directory of workspace users"
+    },
+    "/chats/{chatId}": {
+      "schema": "Chat",
+      "description": "All chat channels"
+    },
+    "/messages/{messageId}": {
+      "schema": "Message",
+      "description": "Real-time communication chat messages"
+    },
+    "/tasks/{taskId}": {
+      "schema": "Task",
+      "description": "Tasks for organization visual workflow"
+    },
+    "/teams/{teamId}": {
+      "schema": "TeamGroup",
+      "description": "Divisions and project groups"
+    },
+    "/calls/{callId}": {
+      "schema": "CallHistory",
+      "description": "Record of communication sessions"
+    }
+  }
+}
